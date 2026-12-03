@@ -1,0 +1,14 @@
+# 컨테이너 빌드 컨텍스트에서 민감 파일·캐시·GAS 프론트엔드 제외
+.env
+.env.*
+*.env
+.clasprc.json
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+Code.gs
+*.html
+.clasp.json
+.claspignore
+appsscript.json

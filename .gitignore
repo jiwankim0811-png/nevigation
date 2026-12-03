@@ -1,4 +1,5 @@
 # Virtual Environment
+ai-class-env/
 algorithm-class-env/
 venv/
 .venv/
@@ -19,6 +20,8 @@ htmlcov/
 .env.*
 *.env
 .clasprc.json
+*service-account*.json
+*credentials*.json
 
 # Logs
 *.log

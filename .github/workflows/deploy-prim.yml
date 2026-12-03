@@ -1,0 +1,76 @@
+name: Deploy Prim Navigation Server to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'prim/**'
+      - '.github/workflows/deploy-prim.yml'
+  workflow_dispatch:
+
+env:
+  PROJECT_ID: thetime-1
+  REGION: asia-northeast3
+  SERVICE_NAME: prim-navigation-server
+
+jobs:
+  deploy:
+    name: Build & Deploy Prim Server to Cloud Run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy Prim Service to Cloud Run
+        id: deploy
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          region: ${{ env.REGION }}
+          source: ./prim
+          env_vars: |
+            GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
+          flags: '--allow-unauthenticated'
+
+      - name: Smoke Test (Verify HTTP 200 OK)
+        run: |
+          SERVICE_URL="${{ steps.deploy.outputs.url }}"
+          echo "Deployed Prim Service URL: $SERVICE_URL"
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$SERVICE_URL/health")
+          echo "Health check ($SERVICE_URL/health) returned HTTP $HTTP_CODE"
+          if [ "$HTTP_CODE" -ne 200 ]; then
+            echo "Smoke test failed! Expected HTTP 200, got $HTTP_CODE"
+            exit 1
+          fi
+          echo "Smoke test passed successfully!"
+
+      - name: Register URL to GAS Properties
+        if: success()
+        env:
+          PRIM_GAS_WEBHOOK_URL: ${{ secrets.PRIM_GAS_WEBHOOK_URL }}
+        run: |
+          if [ -n "$PRIM_GAS_WEBHOOK_URL" ]; then
+            SERVICE_URL="${{ steps.deploy.outputs.url }}"
+            echo "Syncing Cloud Run URL to Prim GAS webhook..."
+            RESP=$(curl -s -X POST -L \
+              -H "Content-Type: application/json" \
+              -d '{"serviceName": "prim-navigation-server", "serviceUrl": "'"$SERVICE_URL"'"}' \
+              "$PRIM_GAS_WEBHOOK_URL")
+            echo "GAS webhook response: $RESP"
+          else
+            echo "PRIM_GAS_WEBHOOK_URL secret not set. Skipping GAS sync."
+          fi

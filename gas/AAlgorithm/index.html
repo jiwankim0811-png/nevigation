@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cartographic A* Lab — A* 네비게이션 최단 경로 시각화</title>
+
+  <!-- Tailwind CSS & Cartographic A* Lab Google Fonts (Outfit, Geist, Geist Mono, Noto Sans KR) -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+
+  <!-- 분리된 style.html 주입 (GAS HtmlService 템플릿 include) -->
+  <?!= include('style'); ?>
+</head>
+
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body min-h-screen antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- =======================================================================
+         1. 상단 헤더: 브랜드 + 서버 연결 제어 + 재생 컨트롤 + 테마 전환
+         ======================================================================= -->
+    <header class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-lg lg:px-gutter-xl py-gutter-md">
+      <div class="max-w-[1440px] mx-auto flex flex-col gap-gutter-sm">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+
+          <!-- 좌측 브랜드 및 서버 연결 배지 -->
+          <div class="flex items-center gap-gutter-md flex-wrap">
+            <div class="w-9 h-9 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">alt_route</span>
+            </div>
+            <div class="flex flex-col">
+              <div class="flex items-center gap-gutter-sm flex-wrap">
+                <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface leading-tight">
+                  Cartographic A* Lab
+                </h1>
+                <span id="server-status-badge" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span id="server-status-dot" class="w-2 h-2 rounded-full bg-light-outline dark:bg-dark-outline" aria-hidden="true"></span>
+                  <span id="server-status-text" class="font-label text-label-sm">서버 확인 중...</span>
+                </span>
+                <span id="server-latency-text" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums"></span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                A* 알고리즘 f(n) = g(n) + h(n) · 네비게이션 거점 도로망 최단 경로 &amp; 비용 히스토그램 시각화
+              </p>
+            </div>
+          </div>
+
+          <!-- 우측 컨트롤 바: 서버 연결 + 단계 재생 + 테마 -->
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <!-- Python FastAPI 연결 수동 제어 -->
+            <div class="flex items-center gap-gutter-xs pr-gutter-sm mr-gutter-xs border-r border-light-outline-variant dark:border-dark-outline-variant">
+              <button id="btn-connect" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-primary dark:border-dark-primary bg-light-surface-variant/60 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary hover:bg-light-surface-variant dark:hover:bg-dark-primary/25 transition-colors duration-state-change disabled:opacity-45 disabled:pointer-events-none">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">link</span>
+                <span class="font-label text-label-md">연결하기</span>
+              </button>
+              <button id="btn-disconnect" type="button" disabled class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors duration-state-change disabled:opacity-45 disabled:pointer-events-none">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">link_off</span>
+                <span class="font-label text-label-md">연결끊기</span>
+              </button>
+              <button id="btn-toggle-server-config" type="button" title="Python FastAPI 서버 URL 설정" aria-label="Python FastAPI 서버 URL 설정" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">settings</span>
+              </button>
+            </div>
+
+            <!-- STEP 배지 -->
+            <div class="flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">STEP</span>
+              <span id="step-indicator" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">- / -</span>
+            </div>
+
+            <!-- 이전(Prev) / 자동 재생(Play) / 다음(Next) / 처음(Reset) -->
+            <button id="btn-prev" type="button" disabled title="이전 단계" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors duration-state-change disabled:opacity-45 disabled:pointer-events-none">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">skip_previous</span>
+              <span class="font-label text-label-md">이전</span>
+            </button>
+
+            <button id="btn-play" type="button" disabled class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-primary-container dark:hover:opacity-90 transition-colors duration-state-change disabled:opacity-45 disabled:pointer-events-none">
+              <span id="play-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+              <span id="play-label" class="font-label text-label-lg">자동 재생</span>
+            </button>
+
+            <button id="btn-next" type="button" disabled title="다음 단계" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors duration-state-change disabled:opacity-45 disabled:pointer-events-none">
+              <span class="font-label text-label-md">다음</span>
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">skip_next</span>
+            </button>
+
+            <button id="btn-reset-step" type="button" disabled title="Step 0으로 이동" aria-label="Step 0으로 이동" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors duration-state-change disabled:opacity-45 disabled:pointer-events-none">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">restart_alt</span>
+            </button>
+
+            <select id="select-speed" aria-label="자동 재생 속도" class="px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-mono text-mono-sm focus:outline-none focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+              <option value="1800">0.7x</option>
+              <option value="1100" selected>1.0x</option>
+              <option value="650">1.7x</option>
+            </select>
+
+            <button id="btn-theme" type="button" title="라이트/다크 테마 전환" aria-label="라이트/다크 테마 전환" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+              <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Python 서버 URL 설정 바 (설정 아이콘 클릭 시 토글) -->
+        <div id="server-config-bar" class="hidden pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center gap-gutter-sm">
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            PYTHON_SERVER_URL (GAS PropertiesService 안전 저장)
+          </span>
+          <input id="input-server-url" type="url" placeholder="https://your-astar-service-xxxx.a.run.app" class="flex-1 min-w-[260px] px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-mono text-mono-sm focus:outline-none focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+          <button id="btn-save-server-url" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90 transition-opacity">
+            저장 및 연결 확인
+          </button>
+        </div>
+
+        <!-- 상태 알림 / 검증 에러 배너 -->
+        <div id="status-banner" class="hidden px-gutter-md py-gutter-sm rounded border font-body text-body-sm flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span id="status-banner-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">info</span>
+            <span id="status-banner-msg"></span>
+          </div>
+          <button id="btn-close-banner" type="button" aria-label="알림 닫기" class="text-current opacity-70 hover:opacity-100">
+            <span class="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- =======================================================================
+         2. 메인 콘텐츠 영역 (입력 패널 + 2분할 워크스페이스)
+         ======================================================================= -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-gutter-lg lg:px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- =====================================================================
+           2-A. 그래프 입력 및 자동 생성 컨트롤 패널 (초기 로드 시 완전 빈 상태 유지)
+           ===================================================================== -->
+      <section aria-label="도로망 그래프 입력 및 탐색 설정" class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">edit_road</span>
+            <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+              네비게이션 도로망 입력 및 A* 탐색 실행
+            </h2>
+            <span class="font-label text-label-sm px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">
+              GAS UrlFetchApp → FastAPI 서버 연산
+            </span>
+          </div>
+
+          <button id="btn-toggle-input-panel" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm">
+            <span id="toggle-input-icon" class="material-symbols-outlined text-[16px]" aria-hidden="true">expand_less</span>
+            <span id="toggle-input-label">입력 패널 접기</span>
+          </button>
+        </div>
+
+        <div id="input-panel-body" class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
+          <!-- 거점(정점) 입력 -->
+          <div class="lg:col-span-4 flex flex-col gap-gutter-xs">
+            <label for="input-nodes" class="flex items-center justify-between">
+              <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                거점 목록 (한 줄에 1개: ID, 거점명[, X, Y])
+              </span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">2~30개</span>
+            </label>
+            <textarea id="input-nodes" rows="5" placeholder="예시 (직접 입력하거나 '도로망 자동 생성' 클릭):&#10;V0, 시청 교차로&#10;V1, 중앙역 환승센터&#10;V2, 테크노밸리 입구&#10;V3, 물류단지 IC" class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-mono text-mono-sm p-gutter-sm focus:outline-none focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary resize-y"></textarea>
+          </div>
+
+          <!-- 도로(간선) 입력 -->
+          <div class="lg:col-span-4 flex flex-col gap-gutter-xs">
+            <label for="input-edges" class="flex items-center justify-between">
+              <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                도로 간선 목록 (한 줄에 1개: 출발ID, 도착ID, 가중치)
+              </span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">양수 비용</span>
+            </label>
+            <textarea id="input-edges" rows="5" placeholder="예시 (거리 km 또는 소요 시간 분):&#10;V0, V1, 3.2&#10;V0, V2, 6.5&#10;V1, V2, 2.8&#10;V2, V3, 4.1" class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-mono text-mono-sm p-gutter-sm focus:outline-none focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary resize-y"></textarea>
+          </div>
+
+          <!-- 출발/목적지 · 휴리스틱 · 실행 및 자동 생성 버튼 -->
+          <div class="lg:col-span-4 flex flex-col justify-between gap-gutter-sm">
+            <div class="grid grid-cols-2 gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="input-start-node" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  출발 거점 (Start)
+                </label>
+                <input id="input-start-node" type="text" placeholder="예: V0" class="w-full px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-mono text-mono-md focus:outline-none focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+              </div>
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="input-goal-node" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  목적지 거점 (Goal)
+                </label>
+                <input id="input-goal-node" type="text" placeholder="예: V3" class="w-full px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-mono text-mono-md focus:outline-none focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+              </div>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="select-heuristic" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  휴리스틱 함수 h(n)
+                </label>
+                <select id="select-heuristic" class="w-full px-gutter-sm py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-label text-label-md focus:outline-none focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+                  <option value="euclidean" selected>유클리드 거리 (직선)</option>
+                  <option value="manhattan">맨해튼 거리 (격자)</option>
+                  <option value="chebyshev">체비쇼프 거리 (대각)</option>
+                  <option value="zero">Dijkstra 비교 (h=0)</option>
+                </select>
+              </div>
+
+              <div class="grid grid-cols-2 gap-gutter-xs">
+                <div class="flex flex-col gap-gutter-xs">
+                  <label for="select-unit" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    비용 단위
+                  </label>
+                  <select id="select-unit" class="w-full px-gutter-xs py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-mono text-mono-sm focus:outline-none focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+                    <option value="km" selected>km</option>
+                    <option value="분">분</option>
+                  </select>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <label for="select-gen-count" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    생성 거점 수
+                  </label>
+                  <select id="select-gen-count" class="w-full px-gutter-xs py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-mono text-mono-sm focus:outline-none focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+                    <option value="6">6개</option>
+                    <option value="8" selected>8개</option>
+                    <option value="10">10개</option>
+                    <option value="12">12개</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- 실행 / 자동 생성 / 초기화 버튼 그룹 -->
+            <div class="flex flex-wrap items-center gap-gutter-sm pt-gutter-xs">
+              <button id="btn-run-astar" type="button" class="flex-1 inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container dark:hover:opacity-90 transition-colors duration-state-change disabled:opacity-45 disabled:pointer-events-none">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">route</span>
+                <span>A* 탐색 실행</span>
+              </button>
+              <button id="btn-generate-graph" type="button" class="flex-1 inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change disabled:opacity-45 disabled:pointer-events-none">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome</span>
+                <span>도로망 자동 생성</span>
+              </button>
+              <button id="btn-clear-all" type="button" title="입력 및 결과 초기화" class="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+                초기화
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           2-B. 메인 2분할 워크스페이스 (좌측 7컬럼 지도+히스토그램 / 우측 5컬럼 모형)
+           ===================================================================== -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+        <!-- LEFT (7 cols): 네비게이션 거점 도로망 그래프 + 단계별 비용 히스토그램 -->
+        <section aria-label="네비게이션 거점 그래프 및 단계별 비용 히스토그램" class="lg:col-span-7 flex flex-col gap-gutter-lg">
+
+          <!-- 1) 네비게이션 거점 도로망 그래프 카드 -->
+          <article class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">map</span>
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                  네비게이션 거점 도로망 탐색 화면
+                </h2>
+              </div>
+              <span id="map-phase-badge" class="font-mono text-mono-sm px-gutter-sm py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant tabular-nums">
+                대기 중
+              </span>
+            </header>
+
+            <!-- 범례 -->
+            <div class="flex flex-wrap items-center gap-x-gutter-lg gap-y-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+              <div class="flex items-center gap-gutter-xs">
+                <span class="w-3 h-3 rounded-full bg-light-primary dark:bg-dark-primary inline-block"></span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">출발지 (S) / 최적 경로</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <span class="w-3 h-3 rounded-full bg-light-secondary dark:bg-dark-secondary inline-block"></span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">목적지 (G) / 휴리스틱 h(n)</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <span class="w-3 h-3 rounded-full bg-light-surface-variant dark:bg-dark-primary-container border border-light-primary dark:border-dark-primary inline-block"></span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Open Set (후보 간선)</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <span class="w-3 h-3 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest border border-light-outline dark:border-dark-outline inline-block"></span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Closed Set (확장 완료)</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <span class="w-3 h-3 rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant inline-block"></span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">미방문 거점</span>
+              </div>
+            </div>
+
+            <!-- SVG 그래프 캔버스 컨테이너 -->
+            <div class="relative rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-lowest cartographic-canvas overflow-hidden min-h-[340px] flex items-center justify-center">
+              <!-- 로딩 오버레이 -->
+              <div id="loading-overlay" class="hidden absolute inset-0 z-20 bg-light-surface/80 dark:bg-dark-surface/80 backdrop-blur-[1px] flex flex-col items-center justify-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-[28px] text-light-primary dark:text-dark-primary animate-spin-fast">progress_activity</span>
+                <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+                  FastAPI 서버에서 A* 최단 경로 연산 중...
+                </span>
+              </div>
+
+              <!-- 초기 빈 상태 안내 (더미 그래프 렌더링 금지 규칙 준수) -->
+              <div id="graph-empty-state" class="p-gutter-xl text-center flex flex-col items-center gap-gutter-sm max-w-md">
+                <div class="w-12 h-12 rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span class="material-symbols-outlined text-[24px]" aria-hidden="true">explore_off</span>
+                </div>
+                <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                  아직 탐색할 도로망 데이터가 없습니다
+                </h3>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  상단 입력 패널에 거점과 도로 간선, 출발·목적지 거점을 직접 입력해
+                  <strong class="text-light-on-surface dark:text-dark-on-surface">A* 탐색 실행</strong>을 누르거나,
+                  <strong class="text-light-on-surface dark:text-dark-on-surface">도로망 자동 생성</strong> 버튼을 눌러 탐색을 시작하세요.
+                </p>
+              </div>
+
+              <!-- 동적 SVG 도로망 캔버스 -->
+              <svg id="graph-svg" class="hidden w-full h-auto block" viewBox="0 0 900 360" preserveAspectRatio="xMidYMid meet" role="img" aria-label="A* 네비게이션 거점 도로망 그래프"></svg>
+            </div>
+
+            <!-- 타임라인 스크러버 슬라이더 -->
+            <div class="flex items-center gap-gutter-md">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+                탐색 타임라인
+              </span>
+              <input id="step-slider" type="range" min="0" max="0" value="0" disabled class="w-full accent-light-primary dark:accent-dark-primary cursor-pointer disabled:opacity-40">
+              <span id="slider-step-text" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
+                0 / 0
+              </span>
+            </div>
+          </article>
+
+          <!-- 2) 단계별 거점 비용 히스토그램 카드 (f(n) = g(n) + h(n) 누적 막대 그래프) -->
+          <article class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-[20px] text-light-secondary dark:text-dark-secondary" aria-hidden="true">bar_chart</span>
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                  단계별 거점 평가 비용 히스토그램 · f(n) = g(n) + h(n)
+                </h2>
+              </div>
+              <div class="flex items-center gap-gutter-md">
+                <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span class="w-2.5 h-2.5 rounded-sm bg-light-primary dark:bg-dark-primary inline-block"></span>
+                  g(n) 실제 비용
+                </span>
+                <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span class="w-2.5 h-2.5 rounded-sm bg-light-secondary-container inline-block"></span>
+                  h(n) 휴리스틱 추정
+                </span>
+              </div>
+            </header>
+
+            <!-- 히스토그램 빈 상태 -->
+            <div id="histogram-empty-state" class="rounded border border-dashed border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-lowest py-gutter-xl px-gutter-lg text-center">
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                탐색을 실행하면 각 거점의 실제 누적 이동 비용 <span class="font-mono">g(n)</span>과 목적지 예상 비용 <span class="font-mono">h(n)</span>의 합산 막대 히스토그램이 단계별로 갱신됩니다.
+              </p>
+            </div>
+
+            <!-- 동적 막대 히스토그램 컨테이너 -->
+            <div id="histogram-container" class="hidden overflow-x-auto pb-gutter-xs">
+              <div id="histogram-bars" class="min-w-[520px] h-[220px] flex items-end justify-around gap-gutter-sm px-gutter-sm pt-gutter-lg pb-gutter-xs rounded bg-light-surface-container-low dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant"></div>
+            </div>
+          </article>
+        </section>
+
+        <!-- RIGHT (5 cols): 알고리즘 동작 모형 인스펙터 + 메타데이터 + 3-Tab 패널 -->
+        <aside aria-label="알고리즘 동작 모형 및 메타데이터 패널" class="lg:col-span-5 flex flex-col gap-gutter-lg">
+
+          <!-- 1) 실시간 f(n) = g(n) + h(n) 인스펙터 & 메타데이터 카드 -->
+          <article class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">functions</span>
+                <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                  알고리즘 동작 모형 &amp; 메타데이터
+                </h2>
+              </div>
+              <span id="active-node-chip" class="font-mono text-mono-sm bg-light-surface-variant dark:bg-dark-surface-container text-light-primary dark:text-dark-primary px-gutter-sm py-0.5 rounded-sm tabular-nums">
+                노드 미선택
+              </span>
+            </header>
+
+            <!-- f(n) = g(n) + h(n) 수식 및 비율 바 -->
+            <div class="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  f(n) = <span class="text-light-primary dark:text-dark-primary">g(n)</span> + <span class="text-light-secondary dark:text-dark-secondary">h(n)</span>
+                </span>
+                <span id="formula-values" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  -- = -- + --
+                </span>
+              </div>
+
+              <div class="w-full h-2.5 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden flex">
+                <div id="bar-g" class="h-full bg-light-primary dark:bg-dark-primary transition-all duration-state-change" style="width: 0%"></div>
+                <div id="bar-h" class="h-full bg-light-secondary-container transition-all duration-state-change" style="width: 0%"></div>
+              </div>
+
+              <div class="flex items-center justify-between font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span id="desc-g" class="tabular-nums">g(n) 실제 누적 비용: --</span>
+                <span id="desc-h" class="tabular-nums">h(n) 휴리스틱 추정: --</span>
+              </div>
+            </div>
+
+            <!-- 현재 단계 설명 -->
+            <div class="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+              <span id="step-title" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                탐색 대기 중
+              </span>
+              <p id="step-description" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                도로망을 입력하거나 자동 생성하면 각 단계별 A* 거점 선택 이유와 완화(Relaxation) 내역이 표시됩니다.
+              </p>
+            </div>
+
+            <!-- 성능 & 시간 복잡도 메타데이터 2x2 그리드 -->
+            <div class="grid grid-cols-2 gap-gutter-sm">
+              <div class="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">누적 경로 비용</span>
+                <span id="meta-total-cost" class="font-headline text-headline-md text-light-primary dark:text-dark-primary tabular-nums">--</span>
+                <span id="meta-route-status" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">대기</span>
+              </div>
+
+              <div class="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">실제 실행 소요 시간</span>
+                <span id="meta-elapsed-ms" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">-- ms</span>
+                <span id="meta-step-ms" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">단계 소요: -- ms</span>
+              </div>
+
+              <div class="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">누적 연산 횟수</span>
+                <span id="meta-operations" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">--</span>
+                <span id="meta-expanded-ratio" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">확장 거점: - / -</span>
+              </div>
+
+              <div class="rounded bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">시간 복잡도</span>
+                  <span id="meta-complexity-formula" class="font-mono text-mono-sm text-light-secondary dark:text-dark-secondary">O(E log V)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden mt-1">
+                  <div id="meta-complexity-bar" class="h-full bg-light-primary dark:bg-dark-primary transition-all duration-state-change" style="width: 0%"></div>
+                </div>
+                <span id="meta-complexity-detail" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                  상한 대비 --% · O(V²)=--
+                </span>
+              </div>
+            </div>
+
+            <!-- 현재 / 확정 경로 안내 브레드크럼 -->
+            <div class="border-t border-light-outline-variant dark:border-dark-outline-variant pt-gutter-sm flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                내비게이션 경로 안내 (출발 → 경유 → 목적지)
+              </span>
+              <div id="route-directions" class="flex flex-wrap items-center gap-gutter-xs font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                탐색 결과가 생성되면 단계별 거점 경로가 표시됩니다.
+              </div>
+            </div>
+          </article>
+
+          <!-- 2) 3-Tab 세부 동작 모형 패널 (우선순위 큐 / 휴리스틱 비교 / 단계별 로그) -->
+          <article class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+            <div role="tablist" aria-label="알고리즘 세부 모형 뷰" class="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+              <button role="tab" id="tab-queue" aria-selected="true" aria-controls="panel-queue" tabindex="0" class="model-tab inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary font-label text-label-md border border-light-outline-variant dark:border-dark-outline-variant transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">queue</span>
+                <span>우선순위 큐</span>
+              </button>
+              <button role="tab" id="tab-heuristic" aria-selected="false" aria-controls="panel-heuristic" tabindex="-1" class="model-tab inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">analytics</span>
+                <span>휴리스틱 비교</span>
+              </button>
+              <button role="tab" id="tab-log" aria-selected="false" aria-controls="panel-log" tabindex="-1" class="model-tab inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">format_list_numbered</span>
+                <span>단계별 로그</span>
+              </button>
+            </div>
+
+            <!-- 패널 1: Open Set 우선순위 큐 -->
+            <div role="tabpanel" id="panel-queue" aria-labelledby="tab-queue" tabindex="0" class="flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Open Set 최소 힙 (f(n) 오름차순 정렬)
+                </span>
+                <span id="open-set-count" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">0 후보</span>
+              </div>
+              <div id="open-set-list" class="flex flex-col gap-gutter-xs max-h-[290px] overflow-y-auto pr-gutter-xs">
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  탐색을 실행하면 현재 대기 중인 Open Set 후보 거점들이 우선순위 순으로 표시됩니다.
+                </p>
+              </div>
+            </div>
+
+            <!-- 패널 2: 동일 도로망 기준 휴리스틱별 효율 비교 -->
+            <div role="tabpanel" id="panel-heuristic" aria-labelledby="tab-heuristic" tabindex="0" hidden class="flex flex-col gap-gutter-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                동일 도로망 기준 휴리스틱별 확장 거점 수 &amp; 연산량 비교
+              </span>
+              <div id="heuristic-compare-list" class="flex flex-col gap-gutter-md">
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  탐색을 실행하면 유클리드·맨해튼·체비쇼프·Dijkstra(h=0) 간 탐색 효율을 비교할 수 있습니다.
+                </p>
+              </div>
+            </div>
+
+            <!-- 패널 3: 단계별 탐색 로그 (클릭 시 즉시 점프) -->
+            <div role="tabpanel" id="panel-log" aria-labelledby="tab-log" tabindex="0" hidden class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                단계 카드를 클릭하면 해당 시점의 지도와 히스토그램으로 이동합니다.
+              </span>
+              <div id="step-log-list" class="flex flex-col gap-gutter-xs max-h-[290px] overflow-y-auto pr-gutter-xs">
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  아직 기록된 탐색 단계가 없습니다.
+                </p>
+              </div>
+            </div>
+          </article>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- =========================================================================
+       3. 클라이언트 인터랙션 및 시각화 스크립트
+          - 모든 서버 통신은 google.script.run(Code.gs -> UrlFetchApp) 경유
+          - 초기 로드 시 빈 상태 유지 (더미 그래프 미생성)
+       ========================================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =======================================================================
+      // 3-1. 클라이언트 전역 상태 (초기 데이터 없음)
+      // =======================================================================
+      var appState = {
+        result: null,           // FastAPI로부터 수신한 최신 A* 응답 JSON
+        currentStep: 0,         // 현재 표시 중인 스냅샷 인덱스
+        selectedNodeId: null,   // 사용자가 그래프/히스토그램에서 클릭 강조한 거점 ID
+        isPlaying: false,       // 자동 재생 여부
+        playTimer: null,        // setInterval 핸들
+        isLoading: false,       // FastAPI 요청 진행 중 여부
+        serverConnected: false  // FastAPI 헬스체크 연결 여부
+      };
+
+      // 자주 사용하는 DOM 참조 캐시
+      var dom = {
+        serverBadge: document.getElementById('server-status-badge'),
+        serverDot: document.getElementById('server-status-dot'),
+        serverText: document.getElementById('server-status-text'),
+        serverLatency: document.getElementById('server-latency-text'),
+        btnConnect: document.getElementById('btn-connect'),
+        btnDisconnect: document.getElementById('btn-disconnect'),
+        btnToggleConfig: document.getElementById('btn-toggle-server-config'),
+        serverConfigBar: document.getElementById('server-config-bar'),
+        inputServerUrl: document.getElementById('input-server-url'),
+        btnSaveServerUrl: document.getElementById('btn-save-server-url'),
+
+        statusBanner: document.getElementById('status-banner'),
+        statusBannerIcon: document.getElementById('status-banner-icon'),
+        statusBannerMsg: document.getElementById('status-banner-msg'),
+        btnCloseBanner: document.getElementById('btn-close-banner'),
+
+        stepIndicator: document.getElementById('step-indicator'),
+        btnPrev: document.getElementById('btn-prev'),
+        btnPlay: document.getElementById('btn-play'),
+        playIcon: document.getElementById('play-icon'),
+        playLabel: document.getElementById('play-label'),
+        btnNext: document.getElementById('btn-next'),
+        btnResetStep: document.getElementById('btn-reset-step'),
+        selectSpeed: document.getElementById('select-speed'),
+        btnTheme: document.getElementById('btn-theme'),
+        themeIcon: document.getElementById('theme-icon'),
+
+        btnToggleInput: document.getElementById('btn-toggle-input-panel'),
+        toggleInputIcon: document.getElementById('toggle-input-icon'),
+        toggleInputLabel: document.getElementById('toggle-input-label'),
+        inputPanelBody: document.getElementById('input-panel-body'),
+        inputNodes: document.getElementById('input-nodes'),
+        inputEdges: document.getElementById('input-edges'),
+        inputStartNode: document.getElementById('input-start-node'),
+        inputGoalNode: document.getElementById('input-goal-node'),
+        selectHeuristic: document.getElementById('select-heuristic'),
+        selectUnit: document.getElementById('select-unit'),
+        selectGenCount: document.getElementById('select-gen-count'),
+        btnRunAStar: document.getElementById('btn-run-astar'),
+        btnGenerateGraph: document.getElementById('btn-generate-graph'),
+        btnClearAll: document.getElementById('btn-clear-all'),
+
+        loadingOverlay: document.getElementById('loading-overlay'),
+        mapPhaseBadge: document.getElementById('map-phase-badge'),
+        graphEmptyState: document.getElementById('graph-empty-state'),
+        graphSvg: document.getElementById('graph-svg'),
+        stepSlider: document.getElementById('step-slider'),
+        sliderStepText: document.getElementById('slider-step-text'),
+
+        histogramEmptyState: document.getElementById('histogram-empty-state'),
+        histogramContainer: document.getElementById('histogram-container'),
+        histogramBars: document.getElementById('histogram-bars'),
+
+        activeNodeChip: document.getElementById('active-node-chip'),
+        formulaValues: document.getElementById('formula-values'),
+        barG: document.getElementById('bar-g'),
+        barH: document.getElementById('bar-h'),
+        descG: document.getElementById('desc-g'),
+        descH: document.getElementById('desc-h'),
+        stepTitle: document.getElementById('step-title'),
+        stepDescription: document.getElementById('step-description'),
+
+        metaTotalCost: document.getElementById('meta-total-cost'),
+        metaRouteStatus: document.getElementById('meta-route-status'),
+        metaElapsedMs: document.getElementById('meta-elapsed-ms'),
+        metaStepMs: document.getElementById('meta-step-ms'),
+        metaOperations: document.getElementById('meta-operations'),
+        metaExpandedRatio: document.getElementById('meta-expanded-ratio'),
+        metaComplexityFormula: document.getElementById('meta-complexity-formula'),
+        metaComplexityBar: document.getElementById('meta-complexity-bar'),
+        metaComplexityDetail: document.getElementById('meta-complexity-detail'),
+        routeDirections: document.getElementById('route-directions'),
+
+        openSetCount: document.getElementById('open-set-count'),
+        openSetList: document.getElementById('open-set-list'),
+        heuristicCompareList: document.getElementById('heuristic-compare-list'),
+        stepLogList: document.getElementById('step-log-list')
+      };
+
+      // =======================================================================
+      // 3-2. 공통 유틸리티 (GAS 런타임 브리지, 알림 배너, 입력 파서)
+      // =======================================================================
+
+      /**
+       * Google Apps Script 서버 함수(Code.gs)를 Promise 형태로 호출하는 래퍼
+       */
+      function callGasServer(fnName, arg) {
+        return new Promise(function (resolve, reject) {
+          if (typeof google === 'undefined' || !google.script || !google.script.run) {
+            reject(new Error('Google Apps Script 웹앱 환경에서만 서버 프록시(Code.gs)를 호출할 수 있습니다.'));
+            return;
+          }
+          var runner = google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(function (err) {
+              reject(new Error(err && err.message ? err.message : 'GAS 서버 호출 중 오류가 발생했습니다.'));
+            });
+          if (typeof arg === 'undefined') {
+            runner[fnName]();
+          } else {
+            runner[fnName](arg);
+          }
+        });
+      }
+
+      /**
+       * 상단 알림/에러 배너 표시
+       * @param {'info'|'success'|'error'|'warning'} type
+       * @param {string} message
+       */
+      function showBanner(type, message) {
+        var styles = {
+          info: 'bg-light-surface-container dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface',
+          success: 'bg-light-surface-variant dark:bg-dark-primary-container/30 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary',
+          warning: 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600 text-amber-900 dark:text-amber-200',
+          error: 'bg-light-error-container dark:bg-dark-error-container border-light-error dark:border-dark-error text-light-on-error-container dark:text-dark-on-error-container'
+        };
+        var icons = {
+          info: 'info',
+          success: 'check_circle',
+          warning: 'warning',
+          error: 'error'
+        };
+        dom.statusBanner.className = 'px-gutter-md py-gutter-sm rounded border font-body text-body-sm flex items-center justify-between gap-gutter-sm ' + (styles[type] || styles.info);
+        dom.statusBannerIcon.textContent = icons[type] || 'info';
+        dom.statusBannerMsg.textContent = message;
+        dom.statusBanner.classList.remove('hidden');
+      }
+
+      function hideBanner() {
+        dom.statusBanner.classList.add('hidden');
+      }
+
+      function setLoading(loading) {
+        appState.isLoading = loading;
+        dom.loadingOverlay.classList.toggle('hidden', !loading);
+        dom.btnRunAStar.disabled = loading;
+        dom.btnGenerateGraph.disabled = loading;
+      }
+
+      /**
+       * 서버 연결 상태 배지 및 연결/해제 버튼 상태 동기화
+       */
+      function updateServerStatusUI(res) {
+        var connected = Boolean(res && res.connected);
+        appState.serverConnected = connected;
+
+        dom.btnConnect.disabled = connected;
+        dom.btnDisconnect.disabled = !connected;
+
+        if (connected) {
+          dom.serverDot.className = 'w-2 h-2 rounded-full bg-success';
+          dom.serverText.textContent = 'FastAPI 연결됨';
+          dom.serverLatency.textContent = res.latencyMs ? res.latencyMs + 'ms' : '';
+        } else if (res && res.status === 'unconfigured') {
+          dom.serverDot.className = 'w-2 h-2 rounded-full bg-warning';
+          dom.serverText.textContent = '서버 URL 미설정';
+          dom.serverLatency.textContent = '';
+        } else if (res && res.status === 'disconnected') {
+          dom.serverDot.className = 'w-2 h-2 rounded-full bg-light-outline dark:bg-dark-outline';
+          dom.serverText.textContent = '연결 해제됨';
+          dom.serverLatency.textContent = '';
+        } else {
+          dom.serverDot.className = 'w-2 h-2 rounded-full bg-light-error dark:bg-dark-error';
+          dom.serverText.textContent = '서버 미연결';
+          dom.serverLatency.textContent = '';
+        }
+      }
+
+      /**
+       * 사용자 거점 텍스트(ID, 거점명[, X, Y]) 파싱
+       */
+      function parseNodesText(raw) {
+        var lines = String(raw || '').split(/\r?\n/);
+        var nodes = [];
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (!line || line.charAt(0) === '#') continue;
+          var parts = line.split(',').map(function (s) { return s.trim(); });
+          var id = parts[0];
+          if (!id) continue;
+          var node = {
+            id: id,
+            label: parts[1] || ('거점 ' + id)
+          };
+          if (parts.length >= 4 && parts[2] !== '' && parts[3] !== '') {
+            var xVal = Number(parts[2]);
+            var yVal = Number(parts[3]);
+            if (!isNaN(xVal) && !isNaN(yVal)) {
+              node.x = xVal;
+              node.y = yVal;
+            }
+          }
+          nodes.push(node);
+        }
+        return nodes;
+      }
+
+      /**
+       * 사용자 도로 간선 텍스트(u, v, weight) 파싱
+       */
+      function parseEdgesText(raw) {
+        var lines = String(raw || '').split(/\r?\n/);
+        var edges = [];
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (!line || line.charAt(0) === '#') continue;
+          var parts = line.split(',').map(function (s) { return s.trim(); });
+          if (parts.length < 3) {
+            throw new Error((i + 1) + '번째 간선 형식이 올바르지 않습니다. (예: V0, V1, 4.2)');
+          }
+          var w = Number(parts[2]);
+          if (!isFinite(w) || w <= 0) {
+            throw new Error((i + 1) + '번째 간선의 가중치는 0보다 큰 숫자여야 합니다: "' + parts[2] + '"');
+          }
+          edges.push({ u: parts[0], v: parts[1], weight: w });
+        }
+        return edges;
+      }
+
+      /**
+       * 자동 생성된 그래프를 입력 폼에도 반영하여 사용자가 수정·재탐색할 수 있도록 지원
+       */
+      function populateInputsFromGraph(graph) {
+        if (!graph) return;
+        dom.inputNodes.value = (graph.nodes || []).map(function (n) {
+          return n.id + ', ' + n.label + ', ' + n.x + ', ' + n.y;
+        }).join('\n');
+        dom.inputEdges.value = (graph.edges || []).map(function (e) {
+          return e.u + ', ' + e.v + ', ' + e.weight;
+        }).join('\n');
+        dom.inputStartNode.value = graph.start_node || '';
+        dom.inputGoalNode.value = graph.goal_node || '';
+        if (graph.heuristic) dom.selectHeuristic.value = graph.heuristic;
+        if (graph.unit) dom.selectUnit.value = graph.unit;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function edgeKey(u, v) {
+        return u < v ? (u + '|' + v) : (v + '|' + u);
+      }
+
+      // =======================================================================
+      // 3-3. 시각화 렌더링 (SVG 도로망 그래프 / 스택 히스토그램 / 인스펙터 / 탭)
+      // =======================================================================
+
+      function getPalette() {
+        var isDark = document.documentElement.classList.contains('dark');
+        return isDark ? {
+          primary: '#80D5CB',
+          onPrimary: '#003733',
+          primaryContainer: '#0F766E',
+          secondary: '#FFB599',
+          onSecondary: '#5A1C00',
+          secondaryContainer: '#F66018',
+          surfaceLowest: '#0B0F0E',
+          surfaceLow: '#181C1C',
+          surfaceContainer: '#1C2020',
+          surfaceHigh: '#313635',
+          surfaceVariant: '#203835',
+          onSurface: '#E0E3E1',
+          onSurfaceVariant: '#BDC9C6',
+          outline: '#889391',
+          outlineVariant: '#3E4947'
+        } : {
+          primary: '#005C55',
+          onPrimary: '#FFFFFF',
+          primaryContainer: '#0F766E',
+          secondary: '#A73A00',
+          onSecondary: '#FFFFFF',
+          secondaryContainer: '#FD651E',
+          surfaceLowest: '#FFFFFF',
+          surfaceLow: '#F1F4F3',
+          surfaceContainer: '#EBEFED',
+          surfaceHigh: '#E0E3E1',
+          surfaceVariant: '#D9E5E2',
+          onSurface: '#181C1C',
+          onSurfaceVariant: '#3E4947',
+          outline: '#6E7977',
+          outlineVariant: '#BDC9C6'
+        };
+      }
+
+      /**
+       * SVG 네비게이션 거점 도로망 렌더링
+       * - 미방문 / 후보 간선(Open Set) / 확정 및 현재 경로 / 휴리스틱 h(n) 점선 벡터 구분
+       */
+      function renderGraphSvg(graph, step) {
+        var svg = dom.graphSvg;
+        var svgNS = 'http://www.w3.org/2000/svg';
+        var P = getPalette();
+        svg.innerHTML = '';
+
+        var nodeMap = {};
+        graph.nodes.forEach(function (n) { nodeMap[n.id] = n; });
+
+        var openSetIds = {};
+        (step.open_set || []).forEach(function (item) { openSetIds[item.node] = true; });
+        var closedSetIds = {};
+        (step.closed_set || []).forEach(function (id) { closedSetIds[id] = true; });
+        var pathNodeIds = {};
+        (step.path_nodes || []).forEach(function (id) { pathNodeIds[id] = true; });
+        var pathEdgeKeys = {};
+        (step.path_edges || []).forEach(function (e) { pathEdgeKeys[edgeKey(e.u, e.v)] = true; });
+        var candidateEdgeKeys = {};
+        (step.candidate_edges || []).forEach(function (e) { candidateEdgeKeys[edgeKey(e.u, e.v)] = true; });
+        var selectedEdgeKey = step.selected_edge ? edgeKey(step.selected_edge.u, step.selected_edge.v) : null;
+
+        function el(tag, attrs) {
+          var node = document.createElementNS(svgNS, tag);
+          for (var k in attrs) {
+            if (Object.prototype.hasOwnProperty.call(attrs, k)) {
+              node.setAttribute(k, String(attrs[k]));
+            }
+          }
+          return node;
+        }
+
+        // 1) 권역 구분선 및 레이블 (카토그래픽 배경 보조선)
+        var zones = [
+          { x: 130, text: 'ZONE 1 · 도심 서부' },
+          { x: 450, text: 'ZONE 2 · 간선 교차망' },
+          { x: 770, text: 'ZONE 3 · 광역 동부' }
+        ];
+        [300, 600].forEach(function (divX) {
+          svg.appendChild(el('line', {
+            x1: divX, y1: 22, x2: divX, y2: 344,
+            stroke: P.outlineVariant, 'stroke-width': 1, 'stroke-dasharray': '4 4', opacity: 0.65
+          }));
+        });
+        zones.forEach(function (z) {
+          var t = el('text', {
+            x: z.x, y: 20, 'text-anchor': 'middle',
+            'font-size': 10, 'font-family': 'Geist Mono, monospace',
+            fill: P.outline, 'letter-spacing': '0.06em'
+          });
+          t.textContent = z.text;
+          svg.appendChild(t);
+        });
+
+        // 2) 도로 간선(Edges) 렌더링
+        var edgeLayer = el('g', { id: 'layer-edges' });
+        graph.edges.forEach(function (edge) {
+          var n1 = nodeMap[edge.u];
+          var n2 = nodeMap[edge.v];
+          if (!n1 || !n2) return;
+
+          var k = edgeKey(edge.u, edge.v);
+          var isOptimalPath = Boolean(pathEdgeKeys[k]);
+          var isSelected = (k === selectedEdgeKey);
+          var isCandidate = Boolean(candidateEdgeKeys[k]);
+
+          var strokeColor = P.outlineVariant;
+          var strokeWidth = 2;
+          var dashArray = '';
+          var opacity = 0.72;
+
+          if (isOptimalPath && step.phase === 'complete') {
+            strokeColor = P.primary;
+            strokeWidth = 5;
+            opacity = 1;
+          } else if (isSelected) {
+            strokeColor = P.secondaryContainer;
+            strokeWidth = 4.5;
+            opacity = 1;
+          } else if (isOptimalPath) {
+            strokeColor = P.primary;
+            strokeWidth = 3.5;
+            opacity = 0.95;
+          } else if (isCandidate) {
+            strokeColor = P.primaryContainer;
+            strokeWidth = 2.6;
+            dashArray = '6 4';
+            opacity = 0.92;
+          }
+
+          var lineAttrs = {
+            x1: n1.x, y1: n1.y, x2: n2.x, y2: n2.y,
+            stroke: strokeColor, 'stroke-width': strokeWidth,
+            'stroke-linecap': 'round', opacity: opacity,
+            'class': 'graph-edge'
+          };
+          if (dashArray) lineAttrs['stroke-dasharray'] = dashArray;
+          edgeLayer.appendChild(el('line', lineAttrs));
+
+          // 간선 중앙 가중치 배지
+          var mx = (n1.x + n2.x) / 2;
+          var my = (n1.y + n2.y) / 2;
+          var wText = edge.weight + graph.unit;
+          var pillW = Math.max(36, wText.length * 6.8 + 10);
+
+          edgeLayer.appendChild(el('rect', {
+            x: mx - pillW / 2, y: my - 10, width: pillW, height: 19, rx: 4,
+            fill: isOptimalPath ? P.primary : P.surfaceLowest,
+            stroke: isOptimalPath ? P.primary : (isCandidate ? P.primaryContainer : P.outlineVariant),
+            'stroke-width': 1
+          }));
+
+          var wLabel = el('text', {
+            x: mx, y: my + 3, 'text-anchor': 'middle',
+            'font-size': 10, 'font-family': 'Geist Mono, monospace', 'font-weight': isOptimalPath ? '600' : '500',
+            fill: isOptimalPath ? P.onPrimary : P.onSurfaceVariant
+          });
+          wLabel.textContent = wText;
+          edgeLayer.appendChild(wLabel);
+        });
+        svg.appendChild(edgeLayer);
+
+        // 3) 현재 평가 거점 → 목적지 휴리스틱 h(n) 직선 점선 벡터
+        var vectorTargetId = step.current_node || (step.phase === 'init' ? graph.start_node : null);
+        if (vectorTargetId && vectorTargetId !== graph.goal_node && nodeMap[vectorTargetId] && nodeMap[graph.goal_node]) {
+          var srcNode = nodeMap[vectorTargetId];
+          var dstNode = nodeMap[graph.goal_node];
+          var hVal = step.h_score ? step.h_score[vectorTargetId] : null;
+
+          svg.appendChild(el('line', {
+            x1: srcNode.x, y1: srcNode.y, x2: dstNode.x, y2: dstNode.y,
+            stroke: P.secondary, 'stroke-width': 2.2, opacity: 0.85,
+            'class': 'heuristic-vector-line'
+          }));
+
+          if (hVal !== null && typeof hVal !== 'undefined') {
+            var hx = (srcNode.x + dstNode.x) / 2;
+            var hy = (srcNode.y + dstNode.y) / 2 - 14;
+            var hStr = 'h(' + vectorTargetId + ')=' + hVal;
+            var hw = Math.max(66, hStr.length * 6.6 + 12);
+            svg.appendChild(el('rect', {
+              x: hx - hw / 2, y: hy - 10, width: hw, height: 18, rx: 4,
+              fill: P.secondary, opacity: 0.94
+            }));
+            var hTxt = el('text', {
+              x: hx, y: hy + 2.5, 'text-anchor': 'middle',
+              'font-size': 10, 'font-family': 'Geist Mono, monospace', 'font-weight': '600',
+              fill: P.onSecondary
+            });
+            hTxt.textContent = hStr;
+            svg.appendChild(hTxt);
+          }
+        }
+
+        // 4) 거점 노드(Nodes) 렌더링
+        var nodeLayer = el('g', { id: 'layer-nodes' });
+        graph.nodes.forEach(function (node) {
+          var id = node.id;
+          var isStart = (id === graph.start_node);
+          var isGoal = (id === graph.goal_node);
+          var isCurrent = (id === step.current_node);
+          var isOpen = Boolean(openSetIds[id]);
+          var isClosed = Boolean(closedSetIds[id]);
+          var isOnPath = Boolean(pathNodeIds[id]) && step.phase === 'complete';
+          var isUserFocus = (id === appState.selectedNodeId);
+
+          var fill = P.surfaceLowest;
+          var stroke = P.outlineVariant;
+          var textFill = P.onSurface;
+          var radius = 21;
+          var strokeW = 2;
+
+          if (isStart) {
+            fill = P.primary;
+            stroke = P.primary;
+            textFill = P.onPrimary;
+            radius = 23;
+          } else if (isGoal) {
+            fill = P.secondary;
+            stroke = P.secondary;
+            textFill = P.onSecondary;
+            radius = 23;
+          } else if (isCurrent) {
+            fill = P.primaryContainer;
+            stroke = P.primary;
+            textFill = '#FFFFFF';
+            radius = 23;
+            strokeW = 3;
+          } else if (isOnPath) {
+            fill = P.secondaryContainer;
+            stroke = P.secondary;
+            textFill = '#FFFFFF';
+            radius = 22;
+            strokeW = 2.5;
+          } else if (isOpen) {
+            fill = P.surfaceVariant;
+            stroke = P.primary;
+            textFill = P.primary;
+            strokeW = 2.2;
+          } else if (isClosed) {
+            fill = P.surfaceHigh;
+            stroke = P.outline;
+            textFill = P.onSurfaceVariant;
+          }
+
+          var g = el('g', { 'class': 'graph-node-group', 'data-node-id': id });
+
+          // 현재 평가 노드 또는 사용자 클릭 포커스 외곽 링
+          if (isCurrent || isUserFocus) {
+            g.appendChild(el('circle', {
+              cx: node.x, cy: node.y, r: radius + 5,
+              fill: 'none',
+              stroke: isCurrent ? P.secondaryContainer : P.primary,
+              'stroke-width': 2,
+              'stroke-dasharray': isUserFocus && !isCurrent ? '4 3' : ''
+            }));
+          }
+
+          g.appendChild(el('circle', {
+            cx: node.x, cy: node.y, r: radius,
+            fill: fill, stroke: stroke, 'stroke-width': strokeW,
+            'class': 'graph-node-circle'
+          }));
+
+          // 거점 ID 텍스트
+          var idTxt = el('text', {
+            x: node.x, y: node.y + (isStart || isGoal ? -1 : 4),
+            'text-anchor': 'middle',
+            'font-size': 12, 'font-family': 'Geist Mono, monospace', 'font-weight': '600',
+            fill: textFill
+          });
+          idTxt.textContent = id;
+          g.appendChild(idTxt);
+
+          // 출발(S)/목적지(G) 보조 뱃지 텍스트
+          if (isStart || isGoal) {
+            var roleTxt = el('text', {
+              x: node.x, y: node.y + 11, 'text-anchor': 'middle',
+              'font-size': 8.5, 'font-family': 'Geist, sans-serif', 'font-weight': '600',
+              fill: textFill, opacity: 0.92
+            });
+            roleTxt.textContent = isStart ? 'START' : 'GOAL';
+            g.appendChild(roleTxt);
+          }
+
+          // 상단 f(n) 값 칩
+          var fVal = step.f_score ? step.f_score[id] : null;
+          var fStr = (fVal !== null && typeof fVal !== 'undefined') ? ('f=' + fVal) : 'f=∞';
+          var fPillW = Math.max(42, fStr.length * 6.4 + 10);
+          g.appendChild(el('rect', {
+            x: node.x - fPillW / 2, y: node.y - radius - 20, width: fPillW, height: 16, rx: 4,
+            fill: isCurrent ? P.secondaryContainer : P.surfaceLowest,
+            stroke: isCurrent ? P.secondary : (fVal !== null ? P.primary : P.outlineVariant),
+            'stroke-width': 1
+          }));
+          var fTxt = el('text', {
+            x: node.x, y: node.y - radius - 9, 'text-anchor': 'middle',
+            'font-size': 9.5, 'font-family': 'Geist Mono, monospace', 'font-weight': '600',
+            fill: isCurrent ? '#FFFFFF' : (fVal !== null ? P.primary : P.outline)
+          });
+          fTxt.textContent = fStr;
+          g.appendChild(fTxt);
+
+          // 하단 교차로/거점 명칭
+          var nameTxt = el('text', {
+            x: node.x, y: node.y + radius + 14, 'text-anchor': 'middle',
+            'font-size': 10.5, 'font-family': 'Geist, Noto Sans KR, sans-serif', 'font-weight': '500',
+            fill: P.onSurface
+          });
+          nameTxt.textContent = node.label;
+          g.appendChild(nameTxt);
+
+          g.addEventListener('click', function () {
+            appState.selectedNodeId = (appState.selectedNodeId === id) ? null : id;
+            renderCurrentStep();
+          });
+
+          nodeLayer.appendChild(g);
+        });
+        svg.appendChild(nodeLayer);
+      }
+
+      /**
+       * 단계별 거점 평가 비용 스택 막대 히스토그램 (g(n) + h(n) = f(n)) 렌더링
+       */
+      function renderCostHistogram(graph, step) {
+        var list = step.cost_histogram || [];
+        dom.histogramBars.innerHTML = '';
+
+        // 막대 높이 정규화를 위한 최대 비용 산출
+        var maxCost = 1;
+        list.forEach(function (item) {
+          if (item.f !== null && item.f > maxCost) maxCost = item.f;
+          if (item.h !== null && item.h > maxCost) maxCost = item.h;
+        });
+
+        var maxBarHeightPx = 128;
+
+        list.forEach(function (item) {
+          var isSelected = (item.node === appState.selectedNodeId) || (item.node === step.current_node);
+          var isReached = (item.f !== null && item.g !== null);
+
+          var gHeight = isReached ? Math.max(item.g > 0 ? 6 : 0, Math.round((item.g / maxCost) * maxBarHeightPx)) : 0;
+          var hHeight = isReached ? Math.max(item.h > 0 ? 6 : 0, Math.round((item.h / maxCost) * maxBarHeightPx)) : 0;
+
+          var col = document.createElement('button');
+          col.type = 'button';
+          col.title = item.node + ' (' + item.label + ') · ' +
+            (isReached ? ('f=' + item.f + ' (g=' + item.g + ' + h=' + item.h + ')') : ('미도달 (h=' + item.h + ')'));
+          col.className = 'flex-1 min-w-[52px] max-w-[84px] h-full flex flex-col items-center justify-end gap-1 rounded px-1 py-1 transition-colors duration-state-change ' +
+            (isSelected
+              ? 'bg-light-surface-variant/70 dark:bg-dark-primary/15 ring-1 ring-light-primary dark:ring-dark-primary'
+              : 'hover:bg-light-surface-container dark:hover:bg-dark-surface-container');
+
+          var badgeHtml = '';
+          if (item.updated) {
+            badgeHtml = '<span class="px-1 py-0.2 rounded-sm bg-light-secondary-container text-white font-label text-[9px] leading-tight">갱신</span>';
+          } else if (item.status === 'current') {
+            badgeHtml = '<span class="px-1 py-0.2 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-[9px] leading-tight">확장</span>';
+          } else if (item.status === 'path' && step.phase === 'complete') {
+            badgeHtml = '<span class="px-1 py-0.2 rounded-sm bg-success text-white font-label text-[9px] leading-tight">최적</span>';
+          } else {
+            badgeHtml = '<span class="h-[13px] inline-block"></span>';
+          }
+
+          var topValStr = isReached ? String(item.f) : '∞';
+          var barInnerHtml = '';
+          if (isReached) {
+            barInnerHtml =
+              '<div class="w-8 flex flex-col justify-end rounded-t-sm overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container" style="height:' + maxBarHeightPx + 'px">' +
+                '<div class="hist-bar-segment w-full bg-light-secondary-container" style="height:' + hHeight + 'px"></div>' +
+                '<div class="hist-bar-segment w-full bg-light-primary dark:bg-dark-primary" style="height:' + gHeight + 'px"></div>' +
+              '</div>';
+          } else {
+            var ghostH = Math.max(8, Math.round((item.h / maxCost) * maxBarHeightPx));
+            barInnerHtml =
+              '<div class="w-8 flex flex-col justify-end rounded-t-sm border border-dashed border-light-outline-variant dark:border-dark-outline-variant bg-transparent" style="height:' + maxBarHeightPx + 'px">' +
+                '<div class="w-full bg-light-surface-container-highest/60 dark:bg-dark-surface-container-highest/50 flex items-center justify-center font-mono text-[9px] text-light-outline dark:text-dark-outline" style="height:' + ghostH + 'px">∞</div>' +
+              '</div>';
+          }
+
+          var parentStr = item.parent ? ('←' + item.parent) : (item.is_start ? 'START' : '-');
+
+          col.innerHTML =
+            badgeHtml +
+            '<span class="font-mono text-mono-sm font-semibold tabular-nums ' +
+              (isReached ? 'text-light-on-surface dark:text-dark-on-surface' : 'text-light-outline dark:text-dark-outline') +
+            '">' + topValStr + '</span>' +
+            barInnerHtml +
+            '<span class="font-mono text-mono-sm font-semibold text-light-on-surface dark:text-dark-on-surface leading-none mt-0.5">' + escapeHtml(item.node) + '</span>' +
+            '<span class="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums leading-none">' + escapeHtml(parentStr) + '</span>';
+
+          col.addEventListener('click', function () {
+            appState.selectedNodeId = (appState.selectedNodeId === item.node) ? null : item.node;
+            renderCurrentStep();
+          });
+
+          dom.histogramBars.appendChild(col);
+        });
+      }
+
+      /**
+       * 우측 알고리즘 동작 모형 인스펙터 & 성능/복잡도 메타데이터 렌더링
+       */
+      function renderInspectorAndMeta(graph, summary, step) {
+        var unit = graph.unit || 'km';
+        var totalSteps = Math.max(0, appState.result.steps.length - 1);
+
+        dom.stepIndicator.textContent = step.step + ' / ' + totalSteps;
+        dom.stepSlider.max = String(totalSteps);
+        dom.stepSlider.value = String(appState.currentStep);
+        dom.sliderStepText.textContent = step.step + ' / ' + totalSteps;
+
+        var phaseMap = {
+          init: '초기화 (Init)',
+          expand: '거점 확장 중',
+          complete: '최적 경로 확정',
+          no_path: '경로 없음'
+        };
+        dom.mapPhaseBadge.textContent = phaseMap[step.phase] || step.phase;
+
+        // 포커스 노드 결정 (사용자 클릭 노드 우선, 없으면 현재 확장 노드, 없으면 출발지)
+        var focusId = appState.selectedNodeId || step.current_node || graph.start_node;
+        var focusObj = (step.cost_histogram || []).find(function (item) { return item.node === focusId; });
+
+        if (focusObj) {
+          dom.activeNodeChip.textContent = focusObj.node + ' · ' + focusObj.label;
+          var g = focusObj.g;
+          var h = focusObj.h;
+          var f = focusObj.f;
+          if (f !== null && g !== null) {
+            dom.formulaValues.textContent = f + ' = ' + g + ' + ' + h + ' ' + unit;
+            dom.descG.textContent = 'g(n) 실제 누적 비용: ' + g + unit;
+            dom.descH.textContent = 'h(n) 휴리스틱 추정: ' + h + unit;
+            var denom = (g + h) || 1;
+            dom.barG.style.width = ((g / denom) * 100).toFixed(1) + '%';
+            dom.barH.style.width = ((h / denom) * 100).toFixed(1) + '%';
+          } else {
+            dom.formulaValues.textContent = '∞ = ∞ + ' + h + ' ' + unit;
+            dom.descG.textContent = 'g(n) 실제 누적 비용: ∞ (미도달)';
+            dom.descH.textContent = 'h(n) 휴리스틱 추정: ' + h + unit;
+            dom.barG.style.width = '0%';
+            dom.barH.style.width = '100%';
+          }
+        }
+
+        dom.stepTitle.textContent = step.title || '';
+        dom.stepDescription.textContent = step.description || '';
+
+        // 메타데이터 4종 업데이트
+        dom.metaTotalCost.textContent = (step.total_cost !== null && typeof step.total_cost !== 'undefined')
+          ? (step.total_cost + ' ' + unit)
+          : '--';
+        dom.metaRouteStatus.textContent = step.phase === 'complete'
+          ? '최단 경로 확정'
+          : (step.phase === 'no_path' ? '도달 불가' : '탐색 진행 중');
+
+        dom.metaElapsedMs.textContent = Number(step.elapsed_ms || 0).toFixed(3) + ' ms';
+        dom.metaStepMs.textContent = '단계 소요: ' + Number(step.step_elapsed_ms || 0).toFixed(3) + ' ms';
+
+        var comp = step.complexity || {};
+        dom.metaOperations.textContent = (step.operations || 0) + ' 회';
+        dom.metaExpandedRatio.textContent = '확장 거점: ' + (comp.expanded_nodes || 0) + ' / ' + (comp.v || graph.nodes.length);
+
+        dom.metaComplexityFormula.textContent = comp.formula || 'O(E log V)';
+        dom.metaComplexityBar.style.width = Math.min(100, Number(comp.bound_utilization_pct || 0)) + '%';
+        dom.metaComplexityDetail.textContent =
+          '상한 대비 ' + (comp.bound_utilization_pct || 0) + '% · O(V²)=' + (comp.theoretical_v_squared || '-');
+
+        // 내비게이션 경로 안내 브레드크럼
+        var pathNodes = step.path_nodes || [];
+        if (pathNodes.length > 0) {
+          dom.routeDirections.innerHTML = pathNodes.map(function (nid, idx) {
+            var isEnd = (idx === pathNodes.length - 1);
+            var chipCls = (step.phase === 'complete')
+              ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary'
+              : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-outline-variant';
+            var chip = '<span class="px-gutter-sm py-0.5 rounded-sm border font-mono text-mono-sm ' + chipCls + '">' + escapeHtml(nid) + '</span>';
+            var arrow = isEnd ? '' : '<span class="material-symbols-outlined text-[14px] text-light-outline dark:text-dark-outline">arrow_forward</span>';
+            return chip + arrow;
+          }).join('');
+        } else {
+          dom.routeDirections.textContent = '연결 가능한 경로를 찾지 못했습니다.';
+        }
+      }
+
+      /**
+       * 우측 3-Tab 콘텐츠 렌더링 (우선순위 큐 / 휴리스틱 비교 / 단계별 로그)
+       */
+      function renderModelTabs(graph, summary, step) {
+        var unit = graph.unit || 'km';
+
+        // 1) Open Set 우선순위 큐
+        var queue = step.open_set || [];
+        dom.openSetCount.textContent = queue.length + ' 후보';
+        if (queue.length === 0) {
+          dom.openSetList.innerHTML = '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">현재 대기 중인 Open Set 후보가 없습니다.</p>';
+        } else {
+          dom.openSetList.innerHTML = queue.map(function (item, idx) {
+            var isTop = (idx === 0);
+            return (
+              '<div class="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded border ' +
+                (isTop
+                  ? 'bg-light-surface-variant/70 dark:bg-dark-primary/15 border-light-primary dark:border-dark-primary'
+                  : 'bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant') +
+              '">' +
+                '<div class="flex items-center gap-gutter-xs min-w-0">' +
+                  '<span class="font-mono text-mono-sm font-semibold text-light-primary dark:text-dark-primary tabular-nums">#' + (idx + 1) + '</span>' +
+                  '<span class="font-mono text-mono-sm font-semibold text-light-on-surface dark:text-dark-on-surface">' + escapeHtml(item.node) + '</span>' +
+                  '<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">' + escapeHtml(item.label) + '</span>' +
+                '</div>' +
+                '<span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums shrink-0">' +
+                  'f=' + item.f + ' <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">(g=' + item.g + ', h=' + item.h + ')</span>' +
+                '</span>' +
+              '</div>'
+            );
+          }).join('');
+        }
+
+        // 2) 동일 도로망 기준 휴리스틱 비교
+        var comparisons = (summary && summary.heuristic_comparison) ? summary.heuristic_comparison : [];
+        if (comparisons.length === 0) {
+          dom.heuristicCompareList.innerHTML = '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">비교 데이터가 없습니다.</p>';
+        } else {
+          var maxExpanded = Math.max.apply(null, comparisons.map(function (c) { return c.expanded_nodes || 1; }));
+          dom.heuristicCompareList.innerHTML = comparisons.map(function (item) {
+            var pct = Math.max(8, Math.round(((item.expanded_nodes || 0) / maxExpanded) * 100));
+            var barColor = item.is_active
+              ? 'bg-light-primary dark:bg-dark-primary'
+              : 'bg-light-outline dark:bg-dark-outline';
+            var costTxt = item.found ? (item.total_cost + unit) : '경로 없음';
+            return (
+              '<div class="flex flex-col gap-1">' +
+                '<div class="flex items-center justify-between gap-gutter-sm font-body text-body-sm">' +
+                  '<span class="font-medium ' + (item.is_active ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface dark:text-dark-on-surface') + '">' +
+                    escapeHtml(item.label) + (item.is_active ? ' · 현재' : '') +
+                  '</span>' +
+                  '<span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">' +
+                    '확장 ' + item.expanded_nodes + '노드 · 연산 ' + item.operations + ' · 비용 ' + costTxt +
+                  '</span>' +
+                '</div>' +
+                '<div class="w-full h-2 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest overflow-hidden">' +
+                  '<div class="h-full ' + barColor + ' transition-all duration-state-change" style="width:' + pct + '%"></div>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+        }
+
+        // 3) 단계별 탐색 로그 (클릭 시 즉시 이동)
+        var steps = appState.result.steps || [];
+        dom.stepLogList.innerHTML = '';
+        steps.forEach(function (s, idx) {
+          var active = (idx === appState.currentStep);
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-gutter-sm py-gutter-xs rounded border transition-colors duration-state-change ' +
+            (active
+              ? 'bg-light-surface-variant/80 dark:bg-dark-primary/15 border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface'
+              : 'bg-light-surface-container-low dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high');
+
+          btn.innerHTML =
+            '<div class="flex items-center justify-between gap-gutter-sm">' +
+              '<span class="font-mono text-mono-sm font-semibold text-light-primary dark:text-dark-primary tabular-nums">Step #' + String(s.step).padStart(2, '0') + '</span>' +
+              '<span class="font-mono text-mono-sm tabular-nums">' + Number(s.elapsed_ms || 0).toFixed(3) + 'ms · 연산 ' + (s.operations || 0) + '</span>' +
+            '</div>' +
+            '<p class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface mt-0.5">' + escapeHtml(s.title) + '</p>';
+
+          btn.addEventListener('click', function () {
+            stopAutoPlay();
+            appState.currentStep = idx;
+            appState.selectedNodeId = null;
+            renderCurrentStep();
+          });
+          dom.stepLogList.appendChild(btn);
+        });
+      }
+
+      /**
+       * 현재 스냅샷 전체 화면 동기화
+       */
+      function renderCurrentStep() {
+        if (!appState.result || !appState.result.steps || appState.result.steps.length === 0) {
+          renderEmptyState();
+          return;
+        }
+
+        var graph = appState.result.graph;
+        var summary = appState.result.summary;
+        var step = appState.result.steps[appState.currentStep];
+
+        dom.graphEmptyState.classList.add('hidden');
+        dom.graphSvg.classList.remove('hidden');
+        dom.histogramEmptyState.classList.add('hidden');
+        dom.histogramContainer.classList.remove('hidden');
+
+        var hasSteps = appState.result.steps.length > 1;
+        dom.btnPrev.disabled = (appState.currentStep <= 0);
+        dom.btnNext.disabled = (appState.currentStep >= appState.result.steps.length - 1);
+        dom.btnPlay.disabled = !hasSteps;
+        dom.btnResetStep.disabled = !hasSteps;
+        dom.stepSlider.disabled = !hasSteps;
+
+        renderGraphSvg(graph, step);
+        renderCostHistogram(graph, step);
+        renderInspectorAndMeta(graph, summary, step);
+        renderModelTabs(graph, summary, step);
+      }
+
+      /**
+       * 초기 빈 상태 복원 (더미 그래프·기본 결과값 없음)
+       */
+      function renderEmptyState() {
+        stopAutoPlay();
+        appState.result = null;
+        appState.currentStep = 0;
+        appState.selectedNodeId = null;
+
+        dom.graphSvg.classList.add('hidden');
+        dom.graphSvg.innerHTML = '';
+        dom.graphEmptyState.classList.remove('hidden');
+
+        dom.histogramContainer.classList.add('hidden');
+        dom.histogramBars.innerHTML = '';
+        dom.histogramEmptyState.classList.remove('hidden');
+
+        dom.mapPhaseBadge.textContent = '대기 중';
+        dom.stepIndicator.textContent = '- / -';
+        dom.stepSlider.max = '0';
+        dom.stepSlider.value = '0';
+        dom.stepSlider.disabled = true;
+        dom.sliderStepText.textContent = '0 / 0';
+
+        dom.btnPrev.disabled = true;
+        dom.btnNext.disabled = true;
+        dom.btnPlay.disabled = true;
+        dom.btnResetStep.disabled = true;
+
+        dom.activeNodeChip.textContent = '노드 미선택';
+        dom.formulaValues.textContent = '-- = -- + --';
+        dom.barG.style.width = '0%';
+        dom.barH.style.width = '0%';
+        dom.descG.textContent = 'g(n) 실제 누적 비용: --';
+        dom.descH.textContent = 'h(n) 휴리스틱 추정: --';
+        dom.stepTitle.textContent = '탐색 대기 중';
+        dom.stepDescription.textContent = '도로망을 입력하거나 자동 생성하면 각 단계별 A* 거점 선택 이유와 완화(Relaxation) 내역이 표시됩니다.';
+
+        dom.metaTotalCost.textContent = '--';
+        dom.metaRouteStatus.textContent = '대기';
+        dom.metaElapsedMs.textContent = '-- ms';
+        dom.metaStepMs.textContent = '단계 소요: -- ms';
+        dom.metaOperations.textContent = '--';
+        dom.metaExpandedRatio.textContent = '확장 거점: - / -';
+        dom.metaComplexityFormula.textContent = 'O(E log V)';
+        dom.metaComplexityBar.style.width = '0%';
+        dom.metaComplexityDetail.textContent = '상한 대비 --% · O(V²)=--';
+        dom.routeDirections.textContent = '탐색 결과가 생성되면 단계별 거점 경로가 표시됩니다.';
+
+        dom.openSetCount.textContent = '0 후보';
+        dom.openSetList.innerHTML = '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">탐색을 실행하면 현재 대기 중인 Open Set 후보 거점들이 우선순위 순으로 표시됩니다.</p>';
+        dom.heuristicCompareList.innerHTML = '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">탐색을 실행하면 유클리드·맨해튼·체비쇼프·Dijkstra(h=0) 간 탐색 효율을 비교할 수 있습니다.</p>';
+        dom.stepLogList.innerHTML = '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">아직 기록된 탐색 단계가 없습니다.</p>';
+      }
+
+      // =======================================================================
+      // 3-4. 자동 재생(Play/Pause) 및 서버 통신 핸들러
+      // =======================================================================
+
+      function stopAutoPlay() {
+        appState.isPlaying = false;
+        if (appState.playTimer) {
+          clearInterval(appState.playTimer);
+          appState.playTimer = null;
+        }
+        dom.playIcon.textContent = 'play_arrow';
+        dom.playLabel.textContent = '자동 재생';
+      }
+
+      function toggleAutoPlay() {
+        if (!appState.result || !appState.result.steps || appState.result.steps.length <= 1) return;
+        if (appState.isPlaying) {
+          stopAutoPlay();
+          return;
+        }
+        if (appState.currentStep >= appState.result.steps.length - 1) {
+          appState.currentStep = 0;
+          renderCurrentStep();
+        }
+        appState.isPlaying = true;
+        dom.playIcon.textContent = 'pause';
+        dom.playLabel.textContent = '일시정지';
+        var intervalMs = Number(dom.selectSpeed.value) || 1100;
+        appState.playTimer = setInterval(function () {
+          if (!appState.result || appState.currentStep >= appState.result.steps.length - 1) {
+            stopAutoPlay();
+            return;
+          }
+          appState.currentStep += 1;
+          appState.selectedNodeId = null;
+          renderCurrentStep();
+        }, intervalMs);
+      }
+
+      function handleConnectServer(silentOnSuccess) {
+        dom.serverText.textContent = '연결 확인 중...';
+        callGasServer('connectPythonServer')
+          .then(function (res) {
+            updateServerStatusUI(res);
+            if (!res.connected) {
+              showBanner(res.status === 'unconfigured' ? 'warning' : 'error', res.message);
+            } else if (!silentOnSuccess) {
+              showBanner('success', res.message + ' (' + res.latencyMs + 'ms)');
+            }
+          })
+          .catch(function (err) {
+            updateServerStatusUI({ connected: false, status: 'error' });
+            showBanner('error', err.message);
+          });
+      }
+
+      function handleRunUserGraph() {
+        hideBanner();
+        stopAutoPlay();
+
+        var nodes, edges;
+        try {
+          nodes = parseNodesText(dom.inputNodes.value);
+          edges = parseEdgesText(dom.inputEdges.value);
+        } catch (parseErr) {
+          showBanner('error', parseErr.message);
+          return;
+        }
+
+        var startNode = dom.inputStartNode.value.trim();
+        var goalNode = dom.inputGoalNode.value.trim();
+
+        if (nodes.length < 2) {
+          showBanner('warning', '최소 2개 이상의 거점을 입력해 주세요. (예: V0, 시청 교차로)');
+          return;
+        }
+        if (edges.length < 1) {
+          showBanner('warning', '최소 1개 이상의 도로 간선을 입력해 주세요. (예: V0, V1, 4.2)');
+          return;
+        }
+        if (!startNode || !goalNode) {
+          showBanner('warning', '출발 거점(Start)과 목적지 거점(Goal)을 모두 입력해 주세요.');
+          return;
+        }
+        if (startNode === goalNode) {
+          showBanner('warning', '출발 거점과 목적지 거점은 서로 달라야 합니다.');
+          return;
+        }
+
+        var payload = {
+          nodes: nodes,
+          edges: edges,
+          start_node: startNode,
+          goal_node: goalNode,
+          heuristic: dom.selectHeuristic.value,
+          unit: dom.selectUnit.value
+        };
+
+        setLoading(true);
+        callGasServer('runAStarAlgorithm', payload)
+          .then(function (res) {
+            setLoading(false);
+            if (!res || !res.ok || !res.data) {
+              showBanner('error', (res && res.error) ? res.error : 'A* 탐색 요청에 실패했습니다.');
+              return;
+            }
+            appState.result = res.data;
+            appState.currentStep = 0;
+            appState.selectedNodeId = null;
+            updateServerStatusUI({ connected: true, latencyMs: res.latencyMs });
+            renderCurrentStep();
+            showBanner('success', 'A* 최단 경로 탐색 완료 (총 ' + res.data.summary.total_steps + '단계, 서버 연산 ' + res.data.summary.total_elapsed_ms + 'ms). 다음/자동 재생 버튼으로 과정을 확인하세요.');
+          })
+          .catch(function (err) {
+            setLoading(false);
+            showBanner('error', err.message);
+          });
+      }
+
+      function handleGenerateGraph() {
+        hideBanner();
+        stopAutoPlay();
+
+        var options = {
+          node_count: Number(dom.selectGenCount.value) || 8,
+          heuristic: dom.selectHeuristic.value,
+          unit: dom.selectUnit.value
+        };
+
+        setLoading(true);
+        callGasServer('generateAndRunAStar', options)
+          .then(function (res) {
+            setLoading(false);
+            if (!res || !res.ok || !res.data) {
+              showBanner('error', (res && res.error) ? res.error : '도로망 자동 생성에 실패했습니다.');
+              return;
+            }
+            appState.result = res.data;
+            appState.currentStep = 0;
+            appState.selectedNodeId = null;
+            populateInputsFromGraph(res.data.graph);
+            updateServerStatusUI({ connected: true, latencyMs: res.latencyMs });
+            renderCurrentStep();
+            showBanner('success', res.data.graph.nodes.length + '개 거점 도로망 생성 및 A* 탐색 완료 (총 ' + res.data.summary.total_steps + '단계). 자동 재생 또는 다음 버튼으로 확인하세요.');
+          })
+          .catch(function (err) {
+            setLoading(false);
+            showBanner('error', err.message);
+          });
+      }
+
+      // =======================================================================
+      // 3-5. 이벤트 바인딩 및 초기화 (더미 데이터 자동 호출 금지)
+      // =======================================================================
+
+      dom.btnConnect.addEventListener('click', function () { handleConnectServer(false); });
+      dom.btnDisconnect.addEventListener('click', function () {
+        callGasServer('disconnectPythonServer').then(function (res) {
+          updateServerStatusUI(res);
+          showBanner('info', res.message);
+        });
+      });
+
+      dom.btnToggleConfig.addEventListener('click', function () {
+        dom.serverConfigBar.classList.toggle('hidden');
+      });
+
+      dom.btnSaveServerUrl.addEventListener('click', function () {
+        var url = dom.inputServerUrl.value.trim();
+        if (!url) {
+          showBanner('warning', '등록할 FastAPI / Cloud Run URL을 입력해 주세요.');
+          return;
+        }
+        dom.btnSaveServerUrl.disabled = true;
+        callGasServer('savePythonServerUrl', url)
+          .then(function (res) {
+            dom.btnSaveServerUrl.disabled = false;
+            updateServerStatusUI(res);
+            if (res.connected) {
+              dom.serverConfigBar.classList.add('hidden');
+              showBanner('success', 'PYTHON_SERVER_URL 저장 및 연결 확인 완료 (' + res.latencyMs + 'ms)');
+            } else {
+              showBanner('error', res.message);
+            }
+          })
+          .catch(function (err) {
+            dom.btnSaveServerUrl.disabled = false;
+            showBanner('error', err.message);
+          });
+      });
+
+      dom.btnCloseBanner.addEventListener('click', hideBanner);
+
+      dom.btnToggleInput.addEventListener('click', function () {
+        var hidden = dom.inputPanelBody.classList.toggle('hidden');
+        dom.toggleInputIcon.textContent = hidden ? 'expand_more' : 'expand_less';
+        dom.toggleInputLabel.textContent = hidden ? '입력 패널 펼치기' : '입력 패널 접기';
+      });
+
+      dom.btnRunAStar.addEventListener('click', handleRunUserGraph);
+      dom.btnGenerateGraph.addEventListener('click', handleGenerateGraph);
+
+      dom.btnClearAll.addEventListener('click', function () {
+        dom.inputNodes.value = '';
+        dom.inputEdges.value = '';
+        dom.inputStartNode.value = '';
+        dom.inputGoalNode.value = '';
+        hideBanner();
+        renderEmptyState();
+      });
+
+      dom.btnPrev.addEventListener('click', function () {
+        stopAutoPlay();
+        if (appState.result && appState.currentStep > 0) {
+          appState.currentStep -= 1;
+          appState.selectedNodeId = null;
+          renderCurrentStep();
+        }
+      });
+
+      dom.btnNext.addEventListener('click', function () {
+        stopAutoPlay();
+        if (appState.result && appState.currentStep < appState.result.steps.length - 1) {
+          appState.currentStep += 1;
+          appState.selectedNodeId = null;
+          renderCurrentStep();
+        }
+      });
+
+      dom.btnPlay.addEventListener('click', toggleAutoPlay);
+
+      dom.btnResetStep.addEventListener('click', function () {
+        stopAutoPlay();
+        if (appState.result) {
+          appState.currentStep = 0;
+          appState.selectedNodeId = null;
+          renderCurrentStep();
+        }
+      });
+
+      dom.selectSpeed.addEventListener('change', function () {
+        if (appState.isPlaying) {
+          stopAutoPlay();
+          toggleAutoPlay();
+        }
+      });
+
+      dom.stepSlider.addEventListener('input', function (e) {
+        stopAutoPlay();
+        if (appState.result) {
+          appState.currentStep = Number(e.target.value);
+          appState.selectedNodeId = null;
+          renderCurrentStep();
+        }
+      });
+
+      // 라이트/다크 테마 전환
+      dom.btnTheme.addEventListener('click', function () {
+        var isDark = document.documentElement.classList.toggle('dark');
+        dom.themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        if (appState.result) renderCurrentStep();
+      });
+
+      // 우측 3-Tab 전환
+      document.querySelectorAll('.model-tab').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          document.querySelectorAll('.model-tab').forEach(function (t) {
+            var active = (t === tab);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            t.tabIndex = active ? 0 : -1;
+            t.className = active
+              ? 'model-tab inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary font-label text-label-md border border-light-outline-variant dark:border-dark-outline-variant transition-colors duration-state-change'
+              : 'model-tab inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change';
+            var panel = document.getElementById(t.getAttribute('aria-controls'));
+            if (panel) panel.hidden = !active;
+          });
+        });
+      });
+
+      // 앱 최초 로드 시: 빈 상태 유지 + FastAPI 헬스체크만 수행 (더미 그래프 호출 없음)
+      renderEmptyState();
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        handleConnectServer(true);
+      } else {
+        updateServerStatusUI({ connected: false, status: 'disconnected' });
+      }
+    })();
+  </script>
+</body>
+</html>

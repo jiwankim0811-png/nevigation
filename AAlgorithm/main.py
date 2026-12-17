@@ -338,11 +338,12 @@ def generate_navigation_graph(req: GenerateGraphRequest) -> AStarRequest:
     # 2단계: 우회 도로(추가 간선) 생성 — 출발지↔목적지 직통 간선은 제외해 다단계 탐색 유도
     start_id = "V0"
     goal_id = f"V{n - 1}"
+    goal_pair = tuple(sorted((start_id, goal_id)))
     all_pairs: List[Tuple[float, Tuple[str, str]]] = []
     for i in range(n):
         for j in range(i + 1, n):
-            pair = (f"V{i}", f"V{j}")
-            if pair in edges_map or pair == (start_id, goal_id):
+            pair = tuple(sorted((f"V{i}", f"V{j}")))
+            if pair in edges_map or pair == goal_pair:
                 continue
             d = math.hypot(
                 pos_map[pair[0]][0] - pos_map[pair[1]][0],
